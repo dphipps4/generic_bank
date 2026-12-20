@@ -140,6 +140,11 @@ show: access
         "http://localhost:$BANK_EXAMPLE_PORT/" "http://localhost:$BANK_INBOX_PORT"; do \
         open "$u" 2>/dev/null || echo "  $u"; done
 
+# AegisForge beside the stack, intrusion detection for these containers: just security up | down | attack | status
+[group('Security')]
+security action="status":
+    @GB_COMPOSE="{{compose}}" {{scripts}}/security.sh {{action}}
+
 # Stop everything (data is kept), or only some groups: just down console bank
 [group('Run')]
 down *groups:
