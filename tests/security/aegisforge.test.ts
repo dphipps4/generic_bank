@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -313,6 +314,9 @@ describe.skipIf(!haveImage)(`proved by AegisForge's own prover (${image})`, () =
   // hides its own neighbor: the prover names it and refuses. Written into a copy, never into ours.
   it('a lesson too wide to keep its neighbor alarming fails the proof, by name', () => {
     const dir = mkdtempSync(join(tmpdir(), 'gb-aegis-prove-'));
+    // A temporary folder is its owner's alone, and the prover runs as another user: on Linux it
+    // could not enter the mount. A Mac's Docker ignores the mode, which is how this hid.
+    chmodSync(dir, 0o755);
     cpSync(settings, dir, { recursive: true });
     mkdirSync(join(dir, 'samples'), { recursive: true });
     const lesson = (match: string): string =>
