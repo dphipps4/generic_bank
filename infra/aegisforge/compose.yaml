@@ -15,7 +15,7 @@ include:
   # The published application, at one version. AEGISFORGE_APPLICATION (in config/local.env) points
   # this at the compose file of a checkout instead, for working on AegisForge itself:
   #   AEGISFORGE_APPLICATION=/path/to/aegisforge/deploy/compose/aegisforge.yml
-  - path: ${AEGISFORGE_APPLICATION:-oci://ghcr.io/dphipps4/aegisforge/compose:1.0.0-rc.2}
+  - path: ${AEGISFORGE_APPLICATION:-oci://ghcr.io/dphipps4/aegisforge/compose:1.0.0-rc.4}
     env_file: aegisforge.env
 
 services:
