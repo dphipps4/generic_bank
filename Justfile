@@ -145,6 +145,11 @@ show: access
 security action="status":
     @GB_COMPOSE="{{compose}}" {{scripts}}/security.sh {{action}}
 
+# Move the included AegisForge to another published version and open the pull request: just security-bump [1.0.0-rc.5] (none: its newest release)
+[group('Security')]
+security-bump version="":
+    @{{scripts}}/security-bump.sh {{version}}
+
 # Stop everything (data is kept), or only some groups: just down console bank
 [group('Run')]
 down *groups:
