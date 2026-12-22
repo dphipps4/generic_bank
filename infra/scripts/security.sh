@@ -38,6 +38,11 @@ up() {
     fi
   done
 
+  # The include is fetched here, first, so that a version that is not published yet (or no network)
+  # is said in one line before anything is started.
+  "${security[@]}" config --quiet 2>/dev/null \
+    || die "AegisForge could not be read at the version infra/aegisforge/compose.yaml includes (not published yet, or no network). Nothing was started. To use a checkout of AegisForge, see infra/aegisforge/README.md."
+
   info "Generic Bank's Postgres (AegisForge keeps its tables in a database of its own there)"
   [[ -f .run/env/postgres.env ]] || just env
   "${bank[@]}" up -d --wait postgres

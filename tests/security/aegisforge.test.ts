@@ -106,6 +106,10 @@ describe('just up alone is what it was', () => {
     expect(script).toContain('docker network connect --alias postgres "$AEGIS_DB_NETWORK" "$pg"');
     expect(script).toContain('docker network disconnect "$AEGIS_DB_NETWORK" "$pg"');
     expect(script).not.toMatch(/down[^\n]*(--volumes|-v\b)|volume rm/);
+    // A version that cannot be fetched is said before anything of ours is started.
+    expect(script.indexOf('config --quiet')).toBeGreaterThan(-1);
+    expect(script.indexOf('config --quiet')).toBeLessThan(script.indexOf('up -d --wait postgres'));
+    expect(script).toContain('Nothing was started.');
   });
 });
 
