@@ -12,6 +12,13 @@ It is a second compose project. `just up` does not start it and does not know it
     just security attack   # prove it answers: a shell in a bank container must raise an alarm
     just security down     # stop it; what it recorded is kept
 
+## A newer AegisForge
+
+    just security-bump     # its newest release; or name one: just security-bump 1.0.0-rc.5
+
+It checks that anyone can pull that version, changes the one line in `compose.yaml`, runs the
+security tests and opens the pull request. It refuses a version that is not published.
+
 ## What is in this folder
 
 | File | What it is |
