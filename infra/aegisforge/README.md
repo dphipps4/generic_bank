@@ -1,0 +1,49 @@
+# AegisForge beside Generic Bank
+
+Intrusion detection for the containers on this machine: Falco watches what runs in them, Wazuh
+watches files and sign-ins, CrowdSec watches web logs. It is [AegisForge](https://github.com/dphipps4/aegisforge),
+used the way any product would use it: one `include:` of its published compose application, and
+this folder of settings. None of its code is here.
+
+It is a second compose project. `just up` does not start it and does not know it exists.
+
+    just security up       # the detectors, with Generic Bank's own lessons proved and installed
+    just security status   # what is running, and its memory
+    just security attack   # prove it answers: a shell in a bank container must raise an alarm
+    just security down     # stop it; what it recorded is kept
+
+## What is in this folder
+
+| File | What it is |
+|---|---|
+| `compose.yaml` | The include, at one version, and two setup jobs of ours (secrets, tables) |
+| `aegisforge.env` | Our settings. Not secret |
+| `settings/lessons/` | What is normal here and should not wake anybody: each lesson names one container and one program. None is needed yet; the file says what was measured |
+| `settings/samples/` | When there is a lesson: one line of ours that must go quiet and a neighbor that must still alarm |
+| `setup/` | The two setup jobs' scripts |
+
+## Where its data is
+
+- **Its tables** are in a database of their own, `aegis`, in Generic Bank's Postgres. It touches no
+  other database. `just security up` puts them there from the tuning image of the included version.
+- **Its secrets** (seven random values) are made on this machine into a Docker volume of its own.
+  None is a secret of Generic Bank's, so none is in the SOPS files. The one secret of ours it is
+  handed is the Postgres password, to create that database.
+- **Postgres joins AegisForge's network** when `just security up` runs and leaves it on
+  `just security down`. Nothing about that is written in `infra/compose/compose.yaml`.
+
+## A new lesson
+
+When something of ours raises an alarm that is not worth a person's time, add a lesson to
+`settings/lessons/` and its two samples to `settings/samples/`, then `just security up` again: the
+tuning run proves every lesson against every sample and installs them only if all pass. The tests
+in `tests/security/` hold the same proof in the pipeline.
+
+## Working on AegisForge itself
+
+Point the include at a checkout, in `config/local.env`:
+
+    AEGISFORGE_APPLICATION=/path/to/aegisforge/deploy/compose/aegisforge.yml
+    AEGISFORGE_TUNE_IMAGE=ghcr.io/dphipps4/aegisforge/tune:edge
+
+and build its images there first (its `examples/quick-start` does).

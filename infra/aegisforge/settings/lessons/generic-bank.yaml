@@ -1,0 +1,21 @@
+# Generic Bank's own lessons: what is normal HERE and should not wake anybody.
+#
+# There are none yet, and that is a measurement, not an omission. On 2026-12-20, with every
+# service up beside AegisForge (both banks, the API, the Console, the Runner, Memory, the factory
+# waiting for its key), through `just up`, `just access` and fifteen minutes at rest, Falco raised
+# no event naming one of our containers and Wazuh raised no alert about them. A lesson written
+# without an alarm to quiet would only teach the detectors to look away.
+#
+# NOT YET OBSERVED: a factory run and a crawl of both banks (they need a model key). When one of
+# them raises an alarm that is ours and harmless, the lesson goes here, narrow: one container of
+# ours, one program. Its two samples go in ../samples/: the line of ours that must go quiet, and a
+# neighbor (another program in the same container) that must still alarm. For example:
+#
+#   - detector: falco
+#     slug: generic-bank-runner-browser
+#     title: The Runner's own browser doing <what was seen> is normal
+#     kind: quiet
+#     match: {rule: <the rule that fired>, container: runner, proc_in: [chrome]}
+#     action: {do: quiet}
+#     reason: <what it is, and where it was measured>
+[]

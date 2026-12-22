@@ -1,0 +1,50 @@
+# AegisForge beside Generic Bank: intrusion detection for the containers on this machine.
+#
+# This is a SECOND compose project. infra/compose/compose.yaml does not know it exists, `just up`
+# does not start it, and someone who never types `just security up` never meets it.
+#
+#   just security up       # the detectors, and Generic Bank's own lessons installed
+#   just security attack   # prove they answer: a shell in a bank, a burst of wrong passwords
+#   just security down     # stop them (what they recorded is kept)
+#
+# Everything AegisForge is comes from the one `include:` below, at one version. What is ours is the
+# settings beside this file: aegisforge.env, and the folder settings/ (lessons and their samples).
+# Nothing of AegisForge's code is in this repository.
+
+include:
+  # The published application, at one version. AEGISFORGE_APPLICATION (in config/local.env) points
+  # this at the compose file of a checkout instead, for working on AegisForge itself:
+  #   AEGISFORGE_APPLICATION=/path/to/aegisforge/deploy/compose/aegisforge.yml
+  - path: ${AEGISFORGE_APPLICATION:-oci://ghcr.io/dphipps4/aegisforge/compose:1.0.0-rc.1}
+    env_file: aegisforge.env
+
+services:
+  # ONCE: the secret files AegisForge reads, each a random value, made into its own volume on this
+  # machine. A file that exists is kept. None of them is a secret of Generic Bank's, so none is in
+  # the SOPS files.
+  secrets:
+    profiles: [setup]
+    image: pgvector/pgvector:pg16
+    user: '0'
+    network_mode: none
+    mem_limit: 64m
+    entrypoint: ['sh', '/setup/secrets.sh']
+    volumes:
+      - aegis-secrets:/run/aegisforge
+      - ./setup:/setup:ro
+
+  # EACH `just security up`: AegisForge's tables, in a database of their own (aegis) in Generic
+  # Bank's Postgres, and a password for each of its two logins. It touches no other database. The
+  # one secret of ours it reads is the Postgres password `just env` renders for the postgres service.
+  setup:
+    profiles: [setup]
+    image: pgvector/pgvector:pg16
+    mem_limit: 64m
+    entrypoint: ['sh', '/setup/tables.sh']
+    env_file: [../../.run/env/postgres.env]
+    networks: [aegis-db]
+    volumes:
+      - aegis-secrets:/run/aegisforge:ro
+      - ./setup:/setup:ro
+      # The tables, as the tuning image of this version prints them (`tune schema`).
+      - ../../.run/aegisforge/schema.sql:/schema.sql:ro
