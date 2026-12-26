@@ -103,7 +103,9 @@ describe('a bank that writes it', () => {
     const written = lines.slice(before);
     expect(written).toHaveLength(1);
     expect(NGINX.test(written[0]!)).toBe(true);
-    expect(written[0]).toMatch(/^203\.0\.113\.7 - - \[.*\] "POST \/corelink\/signin HTTP\/1\.1" 200 /);
+    expect(written[0]).toMatch(
+      /^203\.0\.113\.7 - - \[.*\] "POST \/corelink\/signin HTTP\/1\.1" 200 /,
+    );
     expect(r.statusCode).toBe(200);
   });
 });
