@@ -13,6 +13,9 @@ read -r -a bank <<< "${GB_COMPOSE:?run this through just}"
 export AEGIS_CONFIG="$ROOT/infra/aegisforge/settings"
 export AEGIS_WATCHED_ETC="$ROOT/.run/aegisforge/watched"
 export AEGIS_DB_NETWORK="$project-db"
+# The banks write their web access logs here (infra/compose/compose.yaml), and CrowdSec's agent reads
+# every *.log in the folder as nginx's format.
+export AEGIS_WEB_LOGS="$ROOT/.run/bank-logs"
 security=(docker compose -f infra/aegisforge/compose.yaml -p "$project")
 detectors=(--profile host --profile edge --profile core)
 # Every container AegisForge starts has a fixed name, so one machine runs one AegisForge at a time.
@@ -49,7 +52,7 @@ up() {
   local pg; pg="$(postgres_id)"; [[ -n "$pg" ]] || die "Postgres did not start"
 
   info "Secrets and tables"
-  mkdir -p .run/aegisforge/watched
+  mkdir -p .run/aegisforge/watched .run/bank-logs
   "${security[@]}" --profile setup run --rm secrets
   # The tables as this version's tuning image prints them: no checkout of AegisForge is needed.
   "${security[@]}" --profile tune run --rm --no-deps -T tune schema > .run/aegisforge/schema.sql.new
@@ -126,7 +129,49 @@ attack() {
   if docker logs --since "$since" aegis-intake 2>&1 | grep -q 'channel .*: off'; then
     warn "no channel is on, so it was recorded and NOBODY was told (AegisForge's docs/channels.md turns one on)"
   fi
-  ok "PASSED: a shell in a bank container is seen. (A burst of wrong passwords is not tested: the banks write no web log a detector can read.)"
+  ok "PASSED: a shell in a bank container is seen."
+  burst "$target"
+}
+
+# The second half: a burst of wrong passwords at the bank's sign-in page, from an address of its
+# own, must end in a CrowdSec ban. The banks write a web log in .run/bank-logs (the agent reads it),
+# and the burst's address is the documentation address 203.0.113.50, passed as X-Forwarded-For
+# because through Docker Desktop every client looks like the gateway, a private address that
+# CrowdSec never bans. The operator is teller0388, which the simulator seeds as locked: wrong
+# passwords change nothing for it. Form field names are random per page (a keyed hash of the page's
+# nonce cookie), so they are worked out the way the bank does it.
+burst() {
+  local target="$1" attacker=203.0.113.50 tries=12
+  local hostport; hostport="$(docker port "$target" 8081/tcp 2>/dev/null | head -n 1)"
+  [[ -n "$hostport" ]] || die "the bank publishes no port 8081, so nothing can be sent to its sign-in page"
+  local url="http://127.0.0.1:${hostport##*:}/corelink/signin"
+  # The attacker's earlier ban, from a run before this one, must not make this one pass.
+  docker exec aegis-crowdsec cscli decisions delete --ip "$attacker" >/dev/null 2>&1 || true
+
+  local nonce; nonce="$(curl -fsS -D - -o /dev/null "$url" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: CLFORM=\([^;]*\).*/\1/p' | head -n 1)"
+  [[ -n "$nonce" ]] || die "the bank's sign-in page set no form cookie"
+  local field_operator field_password
+  field_operator="f$(printf %s operator | openssl dgst -sha256 -hmac "$nonce" -hex | awk '{print $NF}' | cut -c1-8)"
+  field_password="f$(printf %s password | openssl dgst -sha256 -hmac "$nonce" -hex | awk '{print $NF}' | cut -c1-8)"
+
+  info "$tries wrong passwords at $url, from $attacker, for the locked operator teller0388"
+  local i code
+  for ((i = 1; i <= tries; i++)); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' -H "X-Forwarded-For: $attacker" -b "CLFORM=$nonce" \
+      --data-urlencode "$field_operator=teller0388" --data-urlencode "$field_password=made-up-wrong-password-$i" "$url")"
+    [[ "$code" == 200 || "$code" == 503 ]] || warn "attempt $i answered $code"
+  done
+
+  local waited=0 line=""
+  while (( waited < ${GB_SECURITY_WAIT:-60} )); do
+    line="$(docker exec aegis-crowdsec cscli decisions list --ip "$attacker" -o raw 2>/dev/null | grep -F "$attacker" | head -n 1 || true)"
+    [[ -n "$line" ]] && break
+    sleep 2; waited=$((waited + 2))
+  done
+  [[ -n "$line" ]] || die "FAILED: $tries wrong passwords from $attacker ended in no CrowdSec ban within ${waited} s (is a bank logging into .run/bank-logs? ls -l .run/bank-logs)"
+  ok "CrowdSec banned $attacker within ${waited} s: $line"
+  docker exec aegis-crowdsec cscli decisions delete --ip "$attacker" >/dev/null 2>&1 || true
+  ok "PASSED: a burst of wrong passwords at a bank's sign-in page ends in a ban. (Cleared: the test address was not left banned.)"
 }
 
 case "$action" in

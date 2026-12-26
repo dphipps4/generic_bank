@@ -72,7 +72,25 @@ function samples(): Sample[] {
   if (!existsSync(join(settings, 'samples'))) return [];
   return readdirSync(join(settings, 'samples'))
     .filter((f) => f.endsWith('.json'))
-    .flatMap((f) => JSON.parse(read(`infra/aegisforge/settings/samples/${f}`)) as Sample[]);
+    .flatMap((f) => JSON.parse(read(`infra/aegisforge/settings/samples/${f}`)) as Sample[])
+    .filter((s) => typeof s.lesson === 'string');
+}
+
+/** The replays (a burst through CrowdSec's own explain), which belong to no lesson. */
+function replays(): {
+  replay: string;
+  name: string;
+  repeat: number;
+  line: string;
+  expect: object;
+}[] {
+  if (!existsSync(join(settings, 'samples'))) return [];
+  return readdirSync(join(settings, 'samples'))
+    .filter((f) => f.endsWith('.json'))
+    .flatMap(
+      (f) => JSON.parse(read(`infra/aegisforge/settings/samples/${f}`)) as { replay?: string }[],
+    )
+    .filter((s) => typeof s.replay === 'string') as ReturnType<typeof replays>;
 }
 
 describe('just up alone is what it was', () => {
@@ -149,7 +167,7 @@ describe('AegisForge is included, not copied', () => {
       .split('\n');
     for (const file of files) {
       expect(file, file).toMatch(
-        /^infra\/aegisforge\/(compose\.yaml|aegisforge\.env|README\.md|setup\/(secrets|tables)\.sh|settings\/(lessons\/[\w-]+\.yaml|samples\/[\w-]+\.json))$/,
+        /^infra\/aegisforge\/(compose\.yaml|aegisforge\.env|README\.md|setup\/(secrets|tables)\.sh|settings\/(lessons\/[\w-]+\.yaml|samples\/[\w-]+\.json|rules\/crowdsec\/scenarios\/[\w-]+\.yaml))$/,
       );
     }
     expect(files.length).toBeGreaterThanOrEqual(6);
@@ -172,6 +190,49 @@ describe('AegisForge is included, not copied', () => {
     expect(values.length).toBeGreaterThan(0);
     for (const value of values) expect(value).not.toMatch(/[A-Za-z0-9+/_-]{24,}/);
     expect(read('infra/aegisforge/aegisforge.env')).not.toMatch(/PASSWORD|TOKEN|SECRET|KEY=/);
+  });
+});
+
+describe("the banks' web log reaches CrowdSec", () => {
+  const compose = read('infra/compose/compose.yaml');
+  const script = read('infra/scripts/security.sh');
+  const scenario = read('infra/aegisforge/settings/rules/crowdsec/scenarios/signin-burst.yaml');
+
+  it('each bank writes its log into one folder, and AegisForge reads that folder as web logs', () => {
+    const folder = /'\.\.\/\.\.\/\.run\/bank-logs:\/var\/log\/bank'/;
+    expect(compose).toMatch(folder);
+    expect(compose).toMatch(/BANK_ACCESS_LOG: \/var\/log\/bank\/generic\.log/);
+    expect(compose).toMatch(/BANK_ACCESS_LOG: \/var\/log\/bank\/example\.log/);
+    // AegisForge's agent reads /logs/web/*.log of the folder AEGIS_WEB_LOGS names.
+    expect(script).toMatch(/export AEGIS_WEB_LOGS="\$ROOT\/\.run\/bank-logs"/);
+  });
+
+  it('a failed sign-in is a 200, so the scenario counts POSTs to the sign-in page, per address', () => {
+    expect(scenario).toMatch(/^type: leaky$/m);
+    expect(scenario).toMatch(/^name: generic-bank\/signin-burst$/m);
+    expect(scenario).toContain("evt.Meta.http_verb == 'POST'");
+    expect(scenario).toContain("evt.Meta.http_path endsWith '/signin'");
+    expect(scenario).toMatch(/^groupby: evt\.Meta\.source_ip$/m);
+    expect(scenario).toMatch(/^ {2}remediation: true$/m);
+  });
+
+  it('its replays go through the scenario: a burst overflows it, page views do not', () => {
+    const all = replays();
+    expect(all.map((r) => r.expect)).toEqual([
+      { overflow: 'generic-bank/signin-burst' },
+      { quiet: true },
+    ]);
+    // The bursting line is a POST to a bank's sign-in; the quiet one is not.
+    expect(all[0]!.line).toMatch(/"POST \/corelink\/signin HTTP/);
+    expect(all[1]!.line).not.toMatch(/POST|signin/);
+    for (const r of all) expect(r.repeat).toBeGreaterThan(5);
+  });
+
+  it('just security attack sends the burst at a locked operator of the simulator, with made-up passwords', () => {
+    expect(script).toContain('teller0388');
+    expect(script).toContain('203.0.113.');
+    expect(script).toMatch(/cscli decisions list/);
+    expect(script).not.toContain('A burst of wrong passwords is not tested');
   });
 });
 
@@ -223,7 +284,8 @@ describe('the setup jobs', () => {
 
 describe("Generic Bank's own lessons", () => {
   it('the folder holds only what AegisForge reads from a consumer', () => {
-    for (const entry of readdirSync(settings)) expect(['lessons', 'samples']).toContain(entry);
+    for (const entry of readdirSync(settings))
+      expect(['lessons', 'samples', 'rules']).toContain(entry);
     expect(readdirSync(settings)).toContain('lessons');
   });
 
@@ -305,7 +367,7 @@ describe.skipIf(!haveImage)(`proved by AegisForge's own prover (${image})`, () =
   it('every lesson and sample of ours is proved', () => {
     const { status, out } = prove(settings);
     expect(out).toMatch(
-      new RegExp(`PROVED: ${lessons().length} lessons, 0 rule files, ${samples().length} samples`),
+      new RegExp(`PROVED: ${lessons().length} lessons, 1 rule files, ${samples().length} samples`),
     );
     expect(status).toBe(0);
   }, 150_000);
@@ -346,7 +408,7 @@ describe.skipIf(!haveImage)(`proved by AegisForge's own prover (${image})`, () =
     );
     writeFileSync(join(dir, 'lessons', 'bank.yaml'), lesson(', proc_in: [node]'));
     const narrow = prove(dir);
-    expect(narrow.out).toMatch(/PROVED: \d+ lessons, 0 rule files, 2 samples/);
+    expect(narrow.out).toMatch(/PROVED: \d+ lessons, 1 rule files, 2 samples/);
     expect(narrow.status).toBe(0);
     writeFileSync(join(dir, 'lessons', 'bank.yaml'), lesson(''));
     const wide = prove(dir);

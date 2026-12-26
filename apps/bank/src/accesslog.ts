@@ -15,8 +15,10 @@ export function logTime(d: Date): string {
 
 /** A value inside quotes: no quote, backslash or control character can break out of its field. */
 const quoted = (v: string): string =>
-  // eslint-disable-next-line no-control-regex
-  v.replace(/[\u0000-\u001f\u007f]/g, '').replace(/["\\]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
+  v
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/["\\]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
 
 export interface AccessEntry {
   ip: string;

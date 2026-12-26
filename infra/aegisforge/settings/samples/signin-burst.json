@@ -1,0 +1,18 @@
+[
+  {
+    "replay": "crowdsec",
+    "name": "twelve sign-in attempts at the bank from one address overflow",
+    "type": "nginx",
+    "repeat": 12,
+    "line": "203.0.113.50 - - [20/Dec/2026:10:00:00 +0000] \"POST /corelink/signin HTTP/1.1\" 200 1500 \"-\" \"curl/8\"",
+    "expect": { "overflow": "generic-bank/signin-burst" }
+  },
+  {
+    "replay": "crowdsec",
+    "name": "twelve page views from one address raise nothing",
+    "type": "nginx",
+    "repeat": 12,
+    "line": "203.0.113.51 - - [20/Dec/2026:10:00:00 +0000] \"GET /corelink/console HTTP/1.1\" 200 1500 \"-\" \"Mozilla/5.0\"",
+    "expect": { "quiet": true }
+  }
+]

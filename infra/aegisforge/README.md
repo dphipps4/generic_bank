@@ -9,7 +9,8 @@ It is a second compose project. `just up` does not start it and does not know it
 
     just security up       # the detectors, with Generic Bank's own lessons proved and installed
     just security status   # what is running, and its memory
-    just security attack   # prove it answers: a shell in a bank container must raise an alarm
+    just security attack   # prove it answers: a shell in a bank container raises an alarm, and a burst of
+                           # wrong passwords at a bank's sign-in page ends in a CrowdSec ban
     just security down     # stop it; what it recorded is kept
 
 ## A newer AegisForge
@@ -25,9 +26,18 @@ security tests and opens the pull request. It refuses a version that is not publ
 |---|---|
 | `compose.yaml` | The include, at one version, and two setup jobs of ours (secrets, tables) |
 | `aegisforge.env` | Our settings. Not secret |
+| `settings/rules/crowdsec/scenarios/` | Our CrowdSec scenario: a burst of POSTs to a bank's sign-in page from one address. A wrong password is a 200 at these banks, so a status cannot mark it |
 | `settings/lessons/` | What is normal here and should not wake anybody: each lesson names one container and one program. None is needed yet; the file says what was measured |
 | `settings/samples/` | When there is a lesson: one line of ours that must go quiet and a neighbor that must still alarm |
 | `setup/` | The two setup jobs' scripts |
+
+## How the banks' web requests reach CrowdSec
+
+Each bank writes an access log in nginx's combined format (`BANK_ACCESS_LOG`, set in
+`infra/compose/compose.yaml`) into `.run/bank-logs/` on this machine. `just security up` gives that folder to AegisForge
+as `AEGIS_WEB_LOGS`, and its CrowdSec agent reads every `*.log` in it as nginx logs. Through Docker Desktop every client
+looks like the gateway (a private address CrowdSec never bans), so a bank logs the first `X-Forwarded-For`
+address as the client's (`BANK_ACCESS_LOG_FORWARDED`); nothing a bank answers changes.
 
 ## Where its data is
 
