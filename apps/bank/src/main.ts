@@ -1,3 +1,4 @@
+import { accessLogFromEnv } from './accesslog.js';
 import { buildAdmin } from './admin.js';
 import { connectPostgres, migrate } from './db.js';
 import { hazards, type Profile } from './hazards.js';
@@ -51,6 +52,8 @@ const port = Number(process.env.PORT ?? 8081);
 const bank = {
   t: redesign === '1' ? redesigned(tenant) : tenant,
   ports: { main: port },
+  accessLog: accessLogFromEnv(process.env),
+  accessLogForwarded: process.env.BANK_ACCESS_LOG_FORWARDED === '1',
   db,
   now,
   hazards: hazards({

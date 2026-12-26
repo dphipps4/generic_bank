@@ -198,8 +198,14 @@ services:
       MALLOC_ARENA_MAX: '2'
       PORT: '8081'
       ADMIN_PORT: '9000'
+      # The web access log (nginx combined format) in a folder on this machine, for whatever reads
+      # web logs. FORWARDED: the client address is the first X-Forwarded-For one, because through
+      # Docker Desktop every client is the gateway. Only the log is affected, never an answer.
+      BANK_ACCESS_LOG: /var/log/bank/generic.log
+      BANK_ACCESS_LOG_FORWARDED: '1'
       # BANK_REDESIGN: '1'
     ports: ['127.0.0.1:${BANK_GENERIC_PORT}:8081', '127.0.0.1:${BANK_GENERIC_ADMIN_PORT}:9000']
+    volumes: ['../../.run/bank-logs:/var/log/bank']
     networks: [world, bankdb]
     depends_on: { bank-db: { condition: service_healthy } }
     healthcheck:
@@ -222,6 +228,8 @@ services:
         PORT: '8082',
         ADMIN_PORT: '9000',
         HAZARD_RUN_RATE_PCT: '0',
+        BANK_ACCESS_LOG: /var/log/bank/example.log,
+        BANK_ACCESS_LOG_FORWARDED: '1',
       }
     ports:
       - '127.0.0.1:${BANK_EXAMPLE_PORT}:8082'

@@ -1,6 +1,7 @@
 import cookie from '@fastify/cookie';
 import formbody from '@fastify/formbody';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { accessLine, clientAddress } from './accesslog.js';
 import { accessDenied, botReason, reference } from './botscreen.js';
 import { type Bank, COOKIE, refusalLog, rotateNonce } from './context.js';
 import { HEADER, type RequestHazards } from './hazards.js';
@@ -78,6 +79,27 @@ export async function buildServer(bank: Bank, logger = false): Promise<FastifyIn
     if (ms) await sleep(ms);
     if (h.on('service-unavailable')) return reply.code(503).type('text/html').send(GATEWAY_503);
   });
+
+  // The web access log, when the bank has one: every answer but the health check, in nginx's
+  // combined format. It runs after the answer is sent and changes nothing about it.
+  if (bank.accessLog) {
+    const write = bank.accessLog;
+    app.addHook('onResponse', async (req, reply) => {
+      if ((req.url.split('?')[0] ?? req.url) === '/healthz') return;
+      write(
+        accessLine({
+          ip: clientAddress(req.ip, req.headers['x-forwarded-for'], !!bank.accessLogForwarded),
+          at: bank.now(),
+          method: req.method,
+          url: req.url,
+          status: reply.statusCode,
+          bytes: Number(reply.getHeader('content-length') ?? 0),
+          referer: String(req.headers.referer ?? ''),
+          agent: String(req.headers['user-agent'] ?? ''),
+        }),
+      );
+    });
+  }
 
   app.get('/healthz', async () => ({ ok: true, service: 'bank', tenant: bank.t.id }));
   app.get(`${base}js/corelink.js`, async (_req, reply) =>
