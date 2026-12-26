@@ -66,6 +66,7 @@ describe('the file', () => {
     expect(accessLogFromEnv({})).toBeUndefined();
     const file = join(mkdtempSync(join(tmpdir(), 'gb-log-')), 'nested', 'generic.log');
     const write = accessLogFromEnv({ BANK_ACCESS_LOG: file })!;
+    expect(readFileSync(file, 'utf8')).toBe('');
     write('one');
     write('two');
     expect(readFileSync(file, 'utf8')).toBe('one\ntwo\n');

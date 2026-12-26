@@ -63,6 +63,8 @@ export function accessLogFromEnv(
   const file = env.BANK_ACCESS_LOG;
   if (!file) return undefined;
   mkdirSync(dirname(file), { recursive: true });
+  // The file exists from the first moment, so a reader that looks for it once finds it.
+  appendFileSync(file, '');
   return (line) => {
     try {
       appendFileSync(file, `${line}\n`);

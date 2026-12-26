@@ -26,7 +26,7 @@ security tests and opens the pull request. It refuses a version that is not publ
 |---|---|
 | `compose.yaml` | The include, at one version, and two setup jobs of ours (secrets, tables) |
 | `aegisforge.env` | Our settings. Not secret |
-| `settings/rules/crowdsec/scenarios/` | Our CrowdSec scenario: a burst of POSTs to a bank's sign-in page from one address. A wrong password is a 200 at these banks, so a status cannot mark it |
+| `settings/rules/crowdsec/scenarios/` | Our CrowdSec scenario: a burst of POSTs to a bank's sign-in page from one address. A wrong password is a 200 at these banks, so a status cannot mark it. It carries no replay sample: the tuning image has no Docker, and a replay it cannot run stops the whole install (measured on 1.0.0-rc.6). `just security attack` is its proof |
 | `settings/lessons/` | What is normal here and should not wake anybody: each lesson names one container and one program. None is needed yet; the file says what was measured |
 | `settings/samples/` | When there is a lesson: one line of ours that must go quiet and a neighbor that must still alarm |
 | `setup/` | The two setup jobs' scripts |
@@ -34,8 +34,10 @@ security tests and opens the pull request. It refuses a version that is not publ
 ## How the banks' web requests reach CrowdSec
 
 Each bank writes an access log in nginx's combined format (`BANK_ACCESS_LOG`, set in
-`infra/compose/compose.yaml`) into `.run/bank-logs/` on this machine. `just security up` gives that folder to AegisForge
-as `AEGIS_WEB_LOGS`, and its CrowdSec agent reads every `*.log` in it as nginx logs. Through Docker Desktop every client
+`infra/compose/compose.yaml`) into `.run/bank-logs/` on this machine (`generic.access`, `example.access`). `just security up` gives that folder to
+AegisForge as `AEGIS_WEB_LOGS`, and our own acquisition file (`settings/rules/crowdsec/acquis/`) has its CrowdSec agent
+read every `*.access` in it as nginx logs, polled: on Docker Desktop a line a container appends raises no inotify event
+in another container (measured: 14 lines, 1 read). Through Docker Desktop every client
 looks like the gateway (a private address CrowdSec never bans), so a bank logs the first `X-Forwarded-For`
 address as the client's (`BANK_ACCESS_LOG_FORWARDED`); nothing a bank answers changes.
 

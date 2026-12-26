@@ -14,7 +14,7 @@ export AEGIS_CONFIG="$ROOT/infra/aegisforge/settings"
 export AEGIS_WATCHED_ETC="$ROOT/.run/aegisforge/watched"
 export AEGIS_DB_NETWORK="$project-db"
 # The banks write their web access logs here (infra/compose/compose.yaml), and CrowdSec's agent reads
-# every *.log in the folder as nginx's format.
+# every *.access in the folder as nginx logs (infra/aegisforge/settings/rules/crowdsec/acquis).
 export AEGIS_WEB_LOGS="$ROOT/.run/bank-logs"
 security=(docker compose -f infra/aegisforge/compose.yaml -p "$project")
 detectors=(--profile host --profile edge --profile core)
@@ -168,7 +168,7 @@ burst() {
     [[ -n "$line" ]] && break
     sleep 2; waited=$((waited + 2))
   done
-  [[ -n "$line" ]] || die "FAILED: $tries wrong passwords from $attacker ended in no CrowdSec ban within ${waited} s (is a bank logging into .run/bank-logs? ls -l .run/bank-logs)"
+  [[ -n "$line" ]] || die "FAILED: $tries wrong passwords from $attacker ended in no CrowdSec ban within ${waited} s (is a bank writing .run/bank-logs/*.access, and is the agent reading it? docker exec aegis-crowdsec-agent cscli metrics)"
   ok "CrowdSec banned $attacker within ${waited} s: $line"
   docker exec aegis-crowdsec cscli decisions delete --ip "$attacker" >/dev/null 2>&1 || true
   ok "PASSED: a burst of wrong passwords at a bank's sign-in page ends in a ban. (Cleared: the test address was not left banned.)"

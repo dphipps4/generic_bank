@@ -76,23 +76,6 @@ function samples(): Sample[] {
     .filter((s) => typeof s.lesson === 'string');
 }
 
-/** The replays (a burst through CrowdSec's own explain), which belong to no lesson. */
-function replays(): {
-  replay: string;
-  name: string;
-  repeat: number;
-  line: string;
-  expect: object;
-}[] {
-  if (!existsSync(join(settings, 'samples'))) return [];
-  return readdirSync(join(settings, 'samples'))
-    .filter((f) => f.endsWith('.json'))
-    .flatMap(
-      (f) => JSON.parse(read(`infra/aegisforge/settings/samples/${f}`)) as { replay?: string }[],
-    )
-    .filter((s) => typeof s.replay === 'string') as ReturnType<typeof replays>;
-}
-
 describe('just up alone is what it was', () => {
   it("Generic Bank's own compose file says nothing about AegisForge", () => {
     expect(read('infra/compose/compose.yaml')).not.toMatch(/aegis/i);
@@ -167,7 +150,7 @@ describe('AegisForge is included, not copied', () => {
       .split('\n');
     for (const file of files) {
       expect(file, file).toMatch(
-        /^infra\/aegisforge\/(compose\.yaml|aegisforge\.env|README\.md|setup\/(secrets|tables)\.sh|settings\/(lessons\/[\w-]+\.yaml|samples\/[\w-]+\.json|rules\/crowdsec\/scenarios\/[\w-]+\.yaml))$/,
+        /^infra\/aegisforge\/(compose\.yaml|aegisforge\.env|README\.md|setup\/(secrets|tables)\.sh|settings\/(lessons\/[\w-]+\.yaml|samples\/[\w-]+\.json|rules\/crowdsec\/(scenarios|acquis)\/[\w-]+\.yaml))$/,
       );
     }
     expect(files.length).toBeGreaterThanOrEqual(6);
@@ -201,9 +184,14 @@ describe("the banks' web log reaches CrowdSec", () => {
   it('each bank writes its log into one folder, and AegisForge reads that folder as web logs', () => {
     const folder = /'\.\.\/\.\.\/\.run\/bank-logs:\/var\/log\/bank'/;
     expect(compose).toMatch(folder);
-    expect(compose).toMatch(/BANK_ACCESS_LOG: \/var\/log\/bank\/generic\.log/);
-    expect(compose).toMatch(/BANK_ACCESS_LOG: \/var\/log\/bank\/example\.log/);
-    // AegisForge's agent reads /logs/web/*.log of the folder AEGIS_WEB_LOGS names.
+    expect(compose).toMatch(/BANK_ACCESS_LOG: \/var\/log\/bank\/generic\.access/);
+    expect(compose).toMatch(/BANK_ACCESS_LOG: \/var\/log\/bank\/example\.access/);
+    // AegisForge's agent sees the folder AEGIS_WEB_LOGS names as /logs/web; our acquisition file reads
+    // *.access there, polled (a line appended on Docker Desktop raises no inotify event).
+    const acquis = read('infra/aegisforge/settings/rules/crowdsec/acquis/bank-logs.yaml');
+    expect(acquis).toMatch(/^ {2}- \/logs\/web\/\*\.access$/m);
+    expect(acquis).toMatch(/^poll_without_inotify: true$/m);
+    expect(acquis).toMatch(/^ {2}type: nginx$/m);
     expect(script).toMatch(/export AEGIS_WEB_LOGS="\$ROOT\/\.run\/bank-logs"/);
   });
 
@@ -216,16 +204,12 @@ describe("the banks' web log reaches CrowdSec", () => {
     expect(scenario).toMatch(/^ {2}remediation: true$/m);
   });
 
-  it('its replays go through the scenario: a burst overflows it, page views do not', () => {
-    const all = replays();
-    expect(all.map((r) => r.expect)).toEqual([
-      { overflow: 'generic-bank/signin-burst' },
-      { quiet: true },
-    ]);
-    // The bursting line is a POST to a bank's sign-in; the quiet one is not.
-    expect(all[0]!.line).toMatch(/"POST \/corelink\/signin HTTP/);
-    expect(all[1]!.line).not.toMatch(/POST|signin/);
-    for (const r of all) expect(r.repeat).toBeGreaterThan(5);
+  it('has no replay sample: the tuning image has no Docker, and a replay it cannot run blocks the whole install', () => {
+    // Measured 2026-12-26 on 1.0.0-rc.6: "2 replays need Docker; run them in your pipeline",
+    // and the tuning run installed nothing. The scenario is proved by the burst of just security attack.
+    const dir = join(settings, 'samples');
+    for (const f of existsSync(dir) ? readdirSync(dir) : [])
+      expect(read(`infra/aegisforge/settings/samples/${f}`), f).not.toContain('"replay"');
   });
 
   it('just security attack sends the burst at a locked operator of the simulator, with made-up passwords', () => {
@@ -367,7 +351,7 @@ describe.skipIf(!haveImage)(`proved by AegisForge's own prover (${image})`, () =
   it('every lesson and sample of ours is proved', () => {
     const { status, out } = prove(settings);
     expect(out).toMatch(
-      new RegExp(`PROVED: ${lessons().length} lessons, 1 rule files, ${samples().length} samples`),
+      new RegExp(`PROVED: ${lessons().length} lessons, 2 rule files, ${samples().length} samples`),
     );
     expect(status).toBe(0);
   }, 150_000);
@@ -408,7 +392,7 @@ describe.skipIf(!haveImage)(`proved by AegisForge's own prover (${image})`, () =
     );
     writeFileSync(join(dir, 'lessons', 'bank.yaml'), lesson(', proc_in: [node]'));
     const narrow = prove(dir);
-    expect(narrow.out).toMatch(/PROVED: \d+ lessons, 1 rule files, 2 samples/);
+    expect(narrow.out).toMatch(/PROVED: \d+ lessons, 2 rule files, 2 samples/);
     expect(narrow.status).toBe(0);
     writeFileSync(join(dir, 'lessons', 'bank.yaml'), lesson(''));
     const wide = prove(dir);
