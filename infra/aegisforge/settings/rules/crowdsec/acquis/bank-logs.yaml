@@ -1,0 +1,15 @@
+# The banks' web access logs (apps/bank/src/accesslog.ts), in nginx's format, one file for each bank
+# in the folder AEGIS_WEB_LOGS names (.run/bank-logs). The files end in .access, not .log, so that
+# AegisForge's own acquisition (*.log, followed with inotify) does not read them a second time.
+#
+# POLLED, not followed with inotify: on Docker Desktop the folder is shared with the virtual machine
+# and a line a container appends raises no event in the agent's container. Measured 2026-12-26 on
+# 1.0.0-rc.6: 14 lines in the file, 1 read, no ban. Polling reads them all.
+filenames:
+  - /logs/web/*.access
+poll_without_inotify: true
+# A bank that starts after the agent still gets read: the pattern is looked at again every 30 s.
+discovery_poll_enable: true
+discovery_poll_interval: 30s
+labels:
+  type: nginx

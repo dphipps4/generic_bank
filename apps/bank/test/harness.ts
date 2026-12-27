@@ -35,7 +35,7 @@ export interface TestBank {
 export async function testBank(
   id: TenantId = 'generic',
   start = new Date('2026-06-15T15:00:00Z'),
-  o: { redesign?: boolean } = {},
+  o: { redesign?: boolean; accessLog?: (line: string) => void; forwarded?: boolean } = {},
 ): Promise<TestBank> {
   // BANK_REDESIGN=1, as main.ts applies it.
   const t = o.redesign ? redesigned(TENANTS[id]) : TENANTS[id];
@@ -58,6 +58,8 @@ export async function testBank(
     db,
     now: () => clock.now,
     ports: PORTS[id],
+    accessLog: o.accessLog,
+    accessLogForwarded: o.forwarded,
     hazards: hazards({
       profile: 'none',
       seed: 1,

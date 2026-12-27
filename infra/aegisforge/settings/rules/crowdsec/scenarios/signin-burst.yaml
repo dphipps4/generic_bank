@@ -1,0 +1,17 @@
+# A burst of sign-in attempts at a bank, from one address.
+#
+# The banks answer a wrong password with the sign-in page again and status 200 (a real vendor's
+# way, and the Runner and the factory depend on it), so no status marks a failure in the web log.
+# What the log does show is a burst of POSTs to the sign-in page: an operator signs in once, or
+# twice with a code, never a dozen times in ten seconds. Read from the access log the banks write
+# (apps/bank/src/accesslog.ts) in nginx's format.
+type: leaky
+name: generic-bank/signin-burst
+description: 'A burst of sign-in attempts at a bank from one address'
+filter: "evt.Meta.service == 'http' && evt.Meta.http_verb == 'POST' && evt.Meta.http_path endsWith '/signin'"
+groupby: evt.Meta.source_ip
+capacity: 5
+leakspeed: 10s
+blackhole: 1m
+labels:
+  remediation: true

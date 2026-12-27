@@ -17,6 +17,10 @@ export interface Bank {
   now: () => Date;
   /** The ports the bank answers on. A different port is a different origin. */
   ports?: { main: number };
+  /** Writes one line of the web access log (accesslog.ts). Absent: the bank writes none. */
+  accessLog?: (line: string) => void;
+  /** Log the first X-Forwarded-For address as the client's (BANK_ACCESS_LOG_FORWARDED=1). */
+  accessLogForwarded?: boolean;
 }
 
 declare module 'fastify' {
